@@ -1,0 +1,84 @@
+# Service mesh Istio (modèles : charroux/servicemesh-kubernetes et charroux/rentalservice)
+# Prérequis : Istio installé et "kubectl label namespace default istio-injection=enabled"
+# Accès : kubectl -n istio-system port-forward deployment/istio-ingressgateway 31380:8080
+#         puis http://localhost:31380/livres et http://localhost:31380/statistiques
+
+# La passerelle d'entrée du service mesh
+apiVersion: networking.istio.io/v1beta1
+kind: Gateway
+metadata:
+  name: microservice-gateway
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port:
+        number: 8080
+        name: http
+        protocol: HTTP
+      hosts:
+        - "*"
+
+---
+
+# Routage : /statistiques -> statistiques, le reste -> emprunts
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: bibliotheque-proxy
+spec:
+  hosts:
+    - "*"
+  gateways:
+    - microservice-gateway
+  http:
+    - match:
+        - uri:
+            prefix: /statistiques
+      route:
+        - destination:
+            host: statistiques-service.default.svc.cluster.local
+            port:
+              number: 80
+    - match:
+        - uri:
+            prefix: /
+      route:
+        - destination:
+            host: emprunts-service.default.svc.cluster.local
+            port:
+              number: 80
+
+---
+
+# Appels statistiques -> emprunts : nouvel essai automatique en cas d'erreur
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: emprunts-interne
+spec:
+  hosts:
+    - emprunts-service.default.svc.cluster.local
+  http:
+    - route:
+        - destination:
+            host: emprunts-service.default.svc.cluster.local
+            port:
+              number: 80
+      timeout: 10s
+      retries:
+        attempts: 3
+        perTryTimeout: 3s
+        retryOn: 5xx,reset,connect-failure
+
+---
+
+# Chiffrement mTLS obligatoire entre les services du namespace default
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: default-mtls
+  namespace: default
+spec:
+  mtls:
+    mode: STRICT

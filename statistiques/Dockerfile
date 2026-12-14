@@ -4,7 +4,7 @@ FROM python:3.12-slim
 # 2. On travaille dans le dossier /app à l'intérieur de l'image
 WORKDIR /app
 
-# 3. On installe les bibliothèques (fastapi, uvicorn)
+# 3. On installe les bibliothèques (fastapi, uvicorn, httpx)
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

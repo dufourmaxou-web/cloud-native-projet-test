@@ -1,0 +1,11 @@
+# Service ClusterIP : MySQL n'est joignable que depuis l'intérieur du cluster
+# Adresse DNS : mysql.default.svc.cluster.local:3306
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+spec:
+  ports:
+    - port: 3306
+  selector:
+    app: mysql

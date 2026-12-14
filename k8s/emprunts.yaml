@@ -1,0 +1,62 @@
+# Microservice emprunts : Deployment + Service (modèle : charroux/CodingWithKubernetes)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: emprunts-deployment
+spec:
+  replicas: 2            # les données sont dans MySQL : plusieurs pods possibles
+  selector:
+    matchLabels:
+      app: emprunts
+  template:
+    metadata:
+      labels:
+        app: emprunts
+    spec:
+      containers:
+        - name: emprunts-container
+          image: max12344985/emprunts-service:1
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          env:
+            # Configuration dans l'environnement, pas dans le code (twelve-factor app)
+            - name: DB_HOST
+              value: mysql.default.svc.cluster.local
+            - name: DB_NAME
+              value: bibliotheque
+            - name: DB_USER
+              value: bibliotheque
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-secret
+                  key: password
+          readinessProbe:        # le pod ne reçoit du trafic que quand la base répond
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:         # Kubernetes redémarre le conteneur s'il ne répond plus
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 60
+            periodSeconds: 10
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: emprunts-service
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      nodePort: 31280
+      port: 80           # le port du service
+      targetPort: 8000   # le port du code Python
+  selector:
+    app: emprunts

@@ -1,0 +1,27 @@
+# Passerelle Ingress NGINX (modèle : charroux/kubernetes-minikube)
+#   http://bibliotheque.info/statistiques...  -> statistiques-service
+#   http://bibliotheque.info/...              -> emprunts-service (/livres, /emprunts, /docs...)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bibliotheque-ingress
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: bibliotheque.info
+      http:
+        paths:
+          - path: /statistiques
+            pathType: Prefix
+            backend:
+              service:
+                name: statistiques-service
+                port:
+                  number: 80
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: emprunts-service
+                port:
+                  number: 80

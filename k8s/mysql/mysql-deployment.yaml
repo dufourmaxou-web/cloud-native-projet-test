@@ -1,0 +1,44 @@
+# Serveur MySQL (modèle : charroux/noops/mysql), image officielle : pas de Dockerfile à écrire
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysql
+spec:
+  selector:
+    matchLabels:
+      app: mysql
+  strategy:
+    type: Recreate       # un seul pod à la fois peut utiliser le disque
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      containers:
+        - image: mysql:8.4
+          name: mysql
+          env:
+            - name: MYSQL_DATABASE      # base créée au premier démarrage
+              value: bibliotheque
+            - name: MYSQL_USER          # utilisateur de l'application (pas root)
+              value: bibliotheque
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-secret
+                  key: password
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-secret
+                  key: root-password
+          ports:
+            - containerPort: 3306
+              name: mysql
+          volumeMounts:
+            - name: mysql-persistent-storage
+              mountPath: /var/lib/mysql
+      volumes:
+        - name: mysql-persistent-storage
+          persistentVolumeClaim:
+            claimName: mysql-pv-claim

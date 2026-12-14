@@ -1,0 +1,53 @@
+# Microservice statistiques : Deployment + Service (modèle : charroux/CodingWithKubernetes)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: statistiques-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: statistiques
+  template:
+    metadata:
+      labels:
+        app: statistiques
+    spec:
+      containers:
+        - name: statistiques-container
+          image: max12344985/statistiques-service:1
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          env:
+            # Adresse DNS du service emprunts : <service>.<namespace>.svc.cluster.local:<port>
+            - name: EMPRUNTS_URL
+              value: http://emprunts-service.default.svc.cluster.local:80
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: statistiques-service
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      nodePort: 31282
+      port: 80
+      targetPort: 8000
+  selector:
+    app: statistiques
