@@ -32,6 +32,11 @@ spec:
                 secretKeyRef:
                   name: mysql-secret
                   key: password
+            # Liste d'événements Redis (vers le service notifications)
+            - name: REDIS_HOST
+              value: redis.default.svc.cluster.local
+            - name: REDIS_PORT
+              value: "6379"
           readinessProbe:        # le pod ne reçoit du trafic que quand la base répond
             httpGet:
               path: /health

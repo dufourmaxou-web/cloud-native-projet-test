@@ -3,3 +3,4 @@ uvicorn==0.53.0
 sqlalchemy==2.1.10
 pymysql==2.2.8
 cryptography==50.0.1
+redis==8.2.0

@@ -1,0 +1,55 @@
+# Microservice notifications : reçoit les événements d'emprunts via la liste Redis
+# (modèle : charroux/CodingWithKubernetes pour le Deployment + Service)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifications-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notifications
+  template:
+    metadata:
+      labels:
+        app: notifications
+    spec:
+      containers:
+        - name: notifications-container
+          image: max12344985/notifications-service:1
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          env:
+            - name: REDIS_HOST
+              value: redis.default.svc.cluster.local
+            - name: REDIS_PORT
+              value: "6379"
+          readinessProbe:        # prêt seulement quand Redis répond
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 10
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: notifications-service
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      nodePort: 31284
+      port: 80
+      targetPort: 8000
+  selector:
+    app: notifications

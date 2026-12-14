@@ -1,7 +1,12 @@
+import json
+import logging
 import os
 import time
+import uuid
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+
+import redis
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
@@ -22,6 +27,34 @@ DATABASE_URL = os.getenv(
     "DATABASE_URL", f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:3306/{DB_NAME}"
 )
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+
+# --- Connexion à Redis : la liste d'événements partagée avec le service notifications ---
+# Modèle : charroux/NoSQL (demos/redis-list-spring) — le producteur ajoute en fin de liste (RPUSH)
+REDIS_HOST = os.getenv("REDIS_HOST", "redis.default.svc.cluster.local")
+REDIS_PORT = int(os.getenv("REDIS_PORT", "6379"))
+FILE_EVENEMENTS = "bibliotheque:v1:emprunt-events"
+redis_client = redis.Redis(host=REDIS_HOST, port=REDIS_PORT, decode_responses=True, socket_timeout=2)
+log = logging.getLogger("uvicorn.error")
+
+
+def publier_evenement(type_evenement: str, **donnees):
+    """Publie un événement métier (un fait qui s'est produit) dans la liste Redis.
+
+    Si Redis est indisponible, l'emprunt reste valide (il est déjà enregistré dans MySQL) :
+    on l'indique dans les logs, mais l'événement est perdu (limite connue, voir README).
+    """
+    evenement = {
+        "eventId": str(uuid.uuid4()),            # identifiant unique : permet d'ignorer les doublons
+        "eventType": type_evenement,
+        "eventVersion": 1,
+        "occurredAt": datetime.now(timezone.utc).isoformat(),
+        **donnees,
+    }
+    try:
+        taille = redis_client.rpush(FILE_EVENEMENTS, json.dumps(evenement, default=str, ensure_ascii=False))
+        log.info("Événement %s publié (%s en attente)", type_evenement, taille)
+    except redis.RedisError as erreur:
+        log.warning("Événement %s non publié, Redis indisponible : %s", type_evenement, erreur)
 
 # --- Les tables ---
 metadata = MetaData()
@@ -221,6 +254,7 @@ def emprunter(demande: DemandeEmprunt):
             )
         ).scalar()
         if nb_en_cours >= utilisateur.quota_max:
+            refuser(utilisateur, livre, "quota d'emprunts atteint")
             raise HTTPException(status_code=409, detail="Quota d'emprunts atteint")
 
         # 4. Reste-t-il un exemplaire ?
@@ -230,6 +264,7 @@ def emprunter(demande: DemandeEmprunt):
             )
         ).scalar()
         if nb_empruntes >= livre.exemplaires_total:
+            refuser(utilisateur, livre, "aucun exemplaire disponible")
             raise HTTPException(status_code=409, detail="Aucun exemplaire disponible")
 
         # 5. On enregistre l'emprunt
@@ -240,7 +275,26 @@ def emprunter(demande: DemandeEmprunt):
             date_emprunt=aujourd_hui,
             date_retour_prevue=aujourd_hui + timedelta(days=DUREE_EMPRUNT_JOURS),
         )).inserted_primary_key[0]
-        return ligne_en_dict(conn.execute(select(emprunts).where(emprunts.c.id == nouvel_id)).first())
+        emprunt = ligne_en_dict(conn.execute(select(emprunts).where(emprunts.c.id == nouvel_id)).first())
+
+    # 6. La transaction est validée : on publie le fait "un emprunt a été créé"
+    publier_evenement(
+        "EmpruntCree",
+        empruntId=emprunt["id"],
+        utilisateurId=utilisateur.id, utilisateurNom=f"{utilisateur.prenom} {utilisateur.nom}",
+        livreId=livre.id, livreTitre=livre.titre,
+        dateRetourPrevue=emprunt["date_retour_prevue"],
+    )
+    return emprunt
+
+
+def refuser(utilisateur, livre, motif: str):
+    publier_evenement(
+        "EmpruntRefuse",
+        utilisateurId=utilisateur.id, utilisateurNom=f"{utilisateur.prenom} {utilisateur.nom}",
+        livreId=livre.id, livreTitre=livre.titre,
+        motif=motif,
+    )
 
 
 @app.post("/emprunts/{emprunt_id}/rendre")
@@ -252,4 +306,17 @@ def rendre(emprunt_id: int):
         if emprunt.date_retour is not None:
             raise HTTPException(status_code=409, detail="Livre déjà rendu")
         conn.execute(update(emprunts).where(emprunts.c.id == emprunt_id).values(date_retour=date.today()))
-        return ligne_en_dict(conn.execute(select(emprunts).where(emprunts.c.id == emprunt_id)).first())
+        resultat = ligne_en_dict(conn.execute(select(emprunts).where(emprunts.c.id == emprunt_id)).first())
+        utilisateur = conn.execute(select(utilisateurs).where(utilisateurs.c.id == emprunt.utilisateur_id)).first()
+        livre = conn.execute(select(livres).where(livres.c.id == emprunt.livre_id)).first()
+
+    # La transaction est validée : on publie le fait "un livre a été rendu"
+    publier_evenement(
+        "LivreRendu",
+        empruntId=emprunt_id,
+        utilisateurId=utilisateur.id, utilisateurNom=f"{utilisateur.prenom} {utilisateur.nom}",
+        livreId=livre.id, livreTitre=livre.titre,
+        dateRetourPrevue=resultat["date_retour_prevue"], dateRetour=resultat["date_retour"],
+        joursDeRetard=max(0, (resultat["date_retour"] - resultat["date_retour_prevue"]).days),
+    )
+    return resultat

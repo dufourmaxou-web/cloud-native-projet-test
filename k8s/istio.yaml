@@ -1,7 +1,7 @@
 # Service mesh Istio (modèles : charroux/servicemesh-kubernetes et charroux/rentalservice)
 # Prérequis : Istio installé et "kubectl label namespace default istio-injection=enabled"
 # Accès : kubectl -n istio-system port-forward deployment/istio-ingressgateway 31380:8080
-#         puis http://localhost:31380/livres et http://localhost:31380/statistiques
+#         puis http://localhost:31380/livres, /statistiques et /notifications
 
 # La passerelle d'entrée du service mesh
 apiVersion: networking.istio.io/v1beta1
@@ -21,7 +21,7 @@ spec:
 
 ---
 
-# Routage : /statistiques -> statistiques, le reste -> emprunts
+# Routage : /statistiques -> statistiques, /notifications -> notifications, le reste -> emprunts
 apiVersion: networking.istio.io/v1beta1
 kind: VirtualService
 metadata:
@@ -38,6 +38,14 @@ spec:
       route:
         - destination:
             host: statistiques-service.default.svc.cluster.local
+            port:
+              number: 80
+    - match:
+        - uri:
+            prefix: /notifications
+      route:
+        - destination:
+            host: notifications-service.default.svc.cluster.local
             port:
               number: 80
     - match:
