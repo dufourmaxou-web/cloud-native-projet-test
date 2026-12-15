@@ -1,6 +1,6 @@
 fastapi==0.143.0
 uvicorn==0.53.0
 sqlalchemy==2.1.10
-pymysql==2.2.8
+pymysql==1.2.4
 cryptography==50.0.1
 redis==8.2.0
