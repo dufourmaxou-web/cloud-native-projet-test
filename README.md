@@ -256,14 +256,16 @@ Tester les événements à la main avec `docker exec -it redis redis-cli` :
 pour en envoyer un sans passer par `emprunts`.
 
 ## 8. Feuille de route (barème de l'énoncé)
-Remise : 27 décembre 2026. Cocher au fur et à mesure.
+Remise : date reculée (nouvelle date à préciser). Cocher au fur et à mesure.
 
 **Palier 10/20 — un service déployé**
 - [x] Code des microservices `emprunts`, `statistiques` et `notifications`
 - [x] Dockerfiles
-- [ ] Images construites et testées (`docker build`) — section 5
-- [ ] Images publiées sur Docker Hub (`docker push`) — section 5
-- [ ] Deployments et Services Kubernetes appliqués sur minikube — section 5
+- [x] Images `emprunts-service:1` et `statistiques-service:1` construites (`docker build`) — 15/12
+- [x] Images publiées sur Docker Hub (`docker push`) — 15/12
+- [x] minikube installé et démarré — 15/12
+- [x] Deployments et Services `emprunts` et `statistiques` appliqués (`kubectl apply`) — 15/12
+- [ ] Pods vérifiés en `Running` (`kubectl get pods`) et service testé (`/docs`)
 
 **Palier 12/20 — passerelle**
 - [x] Fichiers `k8s/ingress.yaml` (NGINX) et `k8s/istio.yaml` (Istio)
@@ -282,6 +284,7 @@ Remise : 27 décembre 2026. Cocher au fur et à mesure.
 
 **Palier 16/20 — base de données**
 - [x] MySQL avec volume persistant et Secret (dossier `k8s/mysql/`)
+- [x] Déployé sur minikube : PVC `mysql-pv-claim` en `Bound` (1 Gi), pod MySQL en `Running` — 15/12
 - [ ] Testé dans Kubernetes : les données restent après `kubectl delete pod <pod-mysql>`
 
 **Palier 18/20 — sécuriser le cluster**
@@ -299,7 +302,7 @@ Remise : 27 décembre 2026. Cocher au fur et à mesure.
 - [ ] gRPC entre `statistiques` et `emprunts`
 
 **À rendre (par mail à l'enseignant)**
-- [ ] Code sur GitHub (ce dépôt)
+- [x] Code sur GitHub (ce dépôt)
 - [ ] Mini rapport avec captures d'écran
 - [ ] Captures individuelles des Google labs (chacun les siennes)
 
@@ -308,10 +311,20 @@ Mettre les captures dans `docs/captures/` et les citer ici.
 
 | Date | Ce qui a été fait | Capture |
 |---|---|---|
+| 10/11 | Première image (`livres-service`) construite et publiée sur Docker Hub | |
+| 14/12 | Nouvelle architecture : `emprunts` (MySQL) + `statistiques` (en mémoire), fichiers Kubernetes, Ingress, Istio ; service `notifications` (Redis) | |
+| 15/12 | Images `emprunts-service` et `statistiques-service` construites et publiées ; minikube installé ; MySQL + volume déployés (PVC `Bound`) ; `emprunts` et `statistiques` appliqués | `docker images` |
 |  |  |  |
 
 ## 10. Difficultés rencontrées
 - Nom d'image Docker avec des majuscules : refusé par Docker Hub, il faut tout en minuscules.
+- `docker build` en échec à l'étape `pip install` : une version de bibliothèque inexistante (PyMySQL 2.2.8)
+  dans `requirements.txt`, corrigée en 1.2.4.
+- `kubectl apply` ne trouvait pas les fichiers : PowerShell ouvert en administrateur démarre dans
+  `C:\Windows\system32`, il faut d'abord faire `cd` dans le dossier du projet.
+- Commandes Linux dans PowerShell : `rm -rf` n'existe pas, l'équivalent est `Remove-Item -Recurse -Force`.
+- Docker Desktop et le site Docker Hub sont deux connexions séparées ; seul le site (page de gestion
+  en `/repository/…`, pas la page publique en `/r/…`) permet de supprimer un dépôt d'images.
 - 
 
 ## 11. Liens
