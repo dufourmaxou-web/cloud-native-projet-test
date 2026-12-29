@@ -15,7 +15,7 @@ Nous avons réalisé une petite bibliothèque en microservices : on emprunte et 
 
 Deux microservices et une base MySQL tournent dans un cluster Kubernetes ; une passerelle unique les expose au client.
 
-![Diagram: Seul emprunts accède à MySQL ; statistiques passe par lui en REST (architecture · 2 microservices, MySQL, volume, passerelle)](images/chart-69ccb6245ac7f9a5.png)
+![Diagram: Seul emprunts accède à MySQL ; statistiques passe par lui en REST (architecture · 2 microservices, MySQL, volume, passerelle)](chart-69ccb6245ac7f9a5.png)
 
 + Cluster Kubernetes (minikube)
   + Passerelle · Ingress ou Istio
