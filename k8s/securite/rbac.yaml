@@ -1,0 +1,87 @@
+# RBAC Kubernetes : chacun n'a que les droits dont il a besoin (principe du moindre privilège)
+# Référence de l'énoncé : https://kubernetes.io/fr/docs/reference/access-authn-authz/rbac/
+#
+# 1. Une identité (ServiceAccount) par microservice, SANS accès à l'API Kubernetes :
+#    emprunts et statistiques n'ont jamais besoin de piloter le cluster, on ne leur donne donc
+#    pas de jeton (automountServiceAccountToken: false). Un pirate qui prendrait le contrôle
+#    d'un de ces conteneurs ne pourrait rien faire dans Kubernetes.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: emprunts-sa
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: statistiques-sa
+automountServiceAccountToken: false
+---
+# 2. Un compte "observateur" : il peut REGARDER l'application (pods, logs, services,
+#    déploiements) mais ne peut rien modifier, et ne peut PAS lire les Secrets (mots de passe).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: observateur
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: lecture-seule
+  namespace: default
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "services", "persistentvolumeclaims"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  # Pas de règle sur "secrets" : le mot de passe MySQL reste inaccessible
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: observateur-lecture-seule
+  namespace: default
+subjects:
+  - kind: ServiceAccount
+    name: observateur
+    namespace: default
+roleRef:
+  kind: Role
+  name: lecture-seule
+  apiGroup: rbac.authorization.k8s.io
+---
+# 3. Un compte "deployeur" : il peut mettre à jour les déploiements (nouvelle image,
+#    nombre de pods), mais ne peut ni supprimer, ni lire les Secrets.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: deployeur
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mise-a-jour-deploiements
+  namespace: default
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "deployments/scale"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deployeur-mise-a-jour
+  namespace: default
+subjects:
+  - kind: ServiceAccount
+    name: deployeur
+    namespace: default
+roleRef:
+  kind: Role
+  name: mise-a-jour-deploiements
+  apiGroup: rbac.authorization.k8s.io

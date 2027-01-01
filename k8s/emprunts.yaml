@@ -13,6 +13,8 @@ spec:
       labels:
         app: emprunts
     spec:
+      serviceAccountName: emprunts-sa            # identité dédiée, définie dans k8s/securite/rbac.yaml
+      automountServiceAccountToken: false    # aucun accès à l'API Kubernetes depuis le conteneur
       containers:
         - name: emprunts-container
           image: max12344985/emprunts-service:1

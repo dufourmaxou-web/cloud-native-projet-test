@@ -200,6 +200,30 @@ Puis : http://localhost:31380/livres, http://localhost:31380/statistiques et htt
 et le **chiffrement mTLS obligatoire** (PeerAuthentication STRICT).
 Avec le mTLS strict, utiliser la passerelle Istio plutôt que l'Ingress NGINX (qui n'est pas dans le service mesh).
 
+### Sécurité : RBAC
+`k8s/securite/rbac.yaml` applique le principe du moindre privilège :
+| Compte (ServiceAccount) | Droits |
+|---|---|
+| `emprunts-sa`, `statistiques-sa` | **aucun** accès à l'API Kubernetes (pas de jeton monté dans le conteneur) |
+| `observateur` | regarder pods, logs, services, déploiements ; **ne peut rien modifier ni lire les Secrets** |
+| `deployeur` | mettre à jour les déploiements (image, nombre de pods) ; **ne peut ni supprimer ni lire les Secrets** |
+
+À appliquer **avant** `emprunts.yaml` et `statistiques.yaml` (ils utilisent ces comptes) :
+```
+kubectl apply -f k8s/securite/rbac.yaml
+kubectl apply -f k8s/emprunts.yaml
+kubectl apply -f k8s/statistiques.yaml
+```
+Tester les droits (`--as` = se faire passer pour ce compte) :
+```
+kubectl auth can-i list pods --as=system:serviceaccount:default:observateur          # yes
+kubectl auth can-i delete pods --as=system:serviceaccount:default:observateur        # no
+kubectl auth can-i get secrets --as=system:serviceaccount:default:observateur        # no
+kubectl auth can-i patch deployments --as=system:serviceaccount:default:deployeur    # yes
+kubectl auth can-i delete deployments --as=system:serviceaccount:default:deployeur   # no
+kubectl auth can-i list pods --as=system:serviceaccount:default:emprunts-sa          # no
+```
+
 ### Tout supprimer
 ```
 kubectl delete -f k8s/ -R
@@ -290,7 +314,8 @@ Remise : date reculée (nouvelle date à préciser). Cocher au fur et à mesure.
 **Palier 18/20 — sécuriser le cluster**
 - [x] Mot de passe dans un Secret, MySQL non exposé hors du cluster (ClusterIP)
 - [x] Sondes de santé (readinessProbe, livenessProbe)
-- [ ] RBAC Kubernetes
+- [x] RBAC Kubernetes écrit (`k8s/securite/rbac.yaml`) : un compte sans droits par service, un observateur, un déployeur
+- [ ] RBAC appliqué et testé avec `kubectl auth can-i` — section 5
 - [x] Fichier Istio avec chiffrement mTLS (`k8s/istio.yaml`)
 - [ ] Istio installé et testé — section 5
 - [ ] Docker Hub sécurisé (double authentification, jeton d'accès)

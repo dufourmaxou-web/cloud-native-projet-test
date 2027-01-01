@@ -13,6 +13,8 @@ spec:
       labels:
         app: statistiques
     spec:
+      serviceAccountName: statistiques-sa            # identité dédiée, définie dans k8s/securite/rbac.yaml
+      automountServiceAccountToken: false    # aucun accès à l'API Kubernetes depuis le conteneur
       containers:
         - name: statistiques-container
           image: max12344985/statistiques-service:1
